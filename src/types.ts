@@ -66,24 +66,25 @@ type GetItemsFallback<Item, Fallback, StorageT> = [StorageT] extends [StorageDef
   ? StorageItemType<StorageT, GetItemsItemKey<Item>> | Fallback
   : Fallback;
 
-type GetItemsValue<Item, Default, StorageT = never> = Item extends {
-  options: { type: infer K extends GetItemType };
-}
-  ? GetItemTypeMap[K] | null
-  : Item extends { key: string; options?: infer Opts }
-    ? [NonNullable<Opts>] extends [never]
-      ? GetItemsFallback<Item, Default, StorageT>
-      : NonNullable<Opts> extends { type?: (infer K) | undefined }
-        ? Exclude<K, undefined> extends GetItemType
-          ? [Exclude<K, undefined>] extends [never]
-            ? GetItemsFallback<Item, Default, StorageT>
-            :
-                | GetItemTypeMap[Exclude<K, undefined>]
-                | GetItemsFallback<Item, Default, StorageT>
-                | null
-          : GetItemsFallback<Item, Default, StorageT>
+type GetItemsOptionValue<Opt, Item, Default, StorageT> = Opt extends undefined
+  ? GetItemsFallback<Item, Default, StorageT>
+  : Opt extends { type: infer K extends GetItemType }
+    ? GetItemTypeMap[K] | null
+    : Opt extends { type?: (infer K) | undefined }
+      ? Exclude<K, undefined> extends GetItemType
+        ? [Exclude<K, undefined>] extends [never]
+          ? GetItemsFallback<Item, Default, StorageT>
+          : GetItemTypeMap[Exclude<K, undefined>] | GetItemsFallback<Item, Default, StorageT> | null
         : GetItemsFallback<Item, Default, StorageT>
-    : GetItemsFallback<Item, Default, StorageT>;
+      : GetItemsFallback<Item, Default, StorageT>;
+
+type GetItemsValue<Item, Default, StorageT = never> = Item extends any
+  ? "options" extends keyof Item
+    ? [Item["options"]] extends [never]
+      ? GetItemsFallback<Item, Default, StorageT>
+      : GetItemsOptionValue<Item["options"], Item, Default, StorageT>
+    : GetItemsFallback<Item, Default, StorageT>
+  : never;
 
 export type GetKeysOptions = TransactionOptions & {
   maxDepth?: number;
@@ -215,6 +216,23 @@ export interface Storage<T extends StorageValue = StorageValue> {
   ): Promise<{ key: string; value: GetItemsValue<Items[number], GetItemTypeMap[K] | null> }[]>;
 
   /** @experimental */
+  getItems<
+    U extends T = T,
+    const Items extends readonly (string | { key: string; options?: UntypedGetItemOptions })[] = (
+      | string
+      | { key: string; options?: UntypedGetItemOptions }
+    )[],
+  >(
+    items: Items,
+    commonOptions?: UntypedGetItemOptions,
+  ): Promise<
+    {
+      key: string;
+      value: GetItemsFallback<Items[number], [U] extends [StorageDefinition] ? null : U, U>;
+    }[]
+  >;
+
+  /** @experimental */
   getItems<U extends T = T, const Items extends readonly GetItemsInput[] = GetItemsInput[]>(
     items: Items,
     commonOptions?: UntypedGetItemOptions,
@@ -222,6 +240,28 @@ export interface Storage<T extends StorageValue = StorageValue> {
     {
       key: string;
       value: GetItemsValue<Items[number], [U] extends [StorageDefinition] ? null : U, U>;
+    }[]
+  >;
+
+  /** @experimental */
+  getItems<
+    K extends GetItemType = GetItemType,
+    U extends T = T,
+    const Items extends readonly (string | { key: string; options?: UntypedGetItemOptions })[] = (
+      | string
+      | { key: string; options?: UntypedGetItemOptions }
+    )[],
+  >(
+    items: Items,
+    commonOptions?: GetItemOptions<K>,
+  ): Promise<
+    {
+      key: string;
+      value: GetItemsFallback<
+        Items[number],
+        [U] extends [StorageDefinition] ? GetItemTypeMap[K] | null : U | GetItemTypeMap[K] | null,
+        U
+      >;
     }[]
   >;
 

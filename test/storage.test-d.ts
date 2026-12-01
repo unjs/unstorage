@@ -152,6 +152,20 @@ describe("types", () => {
     expectTypeOf(await numStorage.getItems(optionalBytesEntries, textOpts)).toEqualTypeOf<
       { key: string; value: Uint8Array | number | string | null }[]
     >();
+    const mixedUnionEntries: {
+      key: string;
+      options: { type: "bytes" } | { ttl: number };
+    }[] = [{ key: "foo", options: { type: "bytes" } }];
+    expectTypeOf(await numStorage.getItems(mixedUnionEntries, textOpts)).toEqualTypeOf<
+      { key: string; value: Uint8Array | number | string | null }[]
+    >();
+    type ExplicitValue = { name: string };
+    const explicitRows: { key: string; value: ExplicitValue | null }[] =
+      await storage.getItems<ExplicitValue>(["foo"]);
+    expectTypeOf(explicitRows).toEqualTypeOf<{ key: string; value: ExplicitValue | null }[]>();
+    expectTypeOf(await storage.getItems<ExplicitValue>(["foo"])).toEqualTypeOf<
+      { key: string; value: ExplicitValue }[]
+    >();
     const typedStorage = createStorage<{ items: { count: number } }>();
     expectTypeOf(await typedStorage.getItems(["count"], textOpts)).toEqualTypeOf<
       { key: string; value: number | string | null }[]

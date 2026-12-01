@@ -60,7 +60,13 @@ type GetItemsValue<Item, Default> = Item extends {
   options: { type: infer K extends GetItemType };
 }
   ? GetItemTypeMap[K] | null
-  : Default;
+  : Item extends { options: { type?: (infer K) | undefined } }
+    ? Exclude<K, undefined> extends GetItemType
+      ? [Exclude<K, undefined>] extends [never]
+        ? Default
+        : GetItemTypeMap[Exclude<K, undefined>] | Default | null
+      : Default
+    : Default;
 
 export type GetKeysOptions = TransactionOptions & {
   maxDepth?: number;
@@ -171,6 +177,20 @@ export interface Storage<T extends StorageValue = StorageValue> {
     opts?: UntypedGetItemOptions,
   ): Promise<R | null>;
 
+  getItem<
+    U extends Extract<T, StorageDefinition>,
+    KKey extends string & keyof StorageItemMap<U>,
+    KType extends GetItemType = GetItemType,
+  >(
+    key: KKey,
+    opts?: GetItemOptions<KType>,
+  ): Promise<StorageItemType<T, KKey> | GetItemTypeMap[KType] | null>;
+
+  getItem<K extends GetItemType = GetItemType, R = StorageItemType<T, string>>(
+    key: string,
+    opts?: GetItemOptions<K>,
+  ): Promise<R | GetItemTypeMap[K] | null>;
+
   /** @experimental */
   getItems<K extends GetItemType, const Items extends readonly GetItemsInput[] = GetItemsInput[]>(
     items: Items,
@@ -182,6 +202,16 @@ export interface Storage<T extends StorageValue = StorageValue> {
     items: Items,
     commonOptions?: UntypedGetItemOptions,
   ): Promise<{ key: string; value: GetItemsValue<Items[number], U> }[]>;
+
+  /** @experimental */
+  getItems<
+    K extends GetItemType = GetItemType,
+    U extends T = T,
+    const Items extends readonly GetItemsInput[] = GetItemsInput[],
+  >(
+    items: Items,
+    commonOptions?: GetItemOptions<K>,
+  ): Promise<{ key: string; value: GetItemsValue<Items[number], U | GetItemTypeMap[K] | null> }[]>;
   /** @experimental See https://github.com/unjs/unstorage/issues/142 */
   getItemRaw: <T = any>(key: string, opts?: TransactionOptions) => Promise<MaybeDefined<T> | null>;
 

@@ -146,6 +146,19 @@ describe("types", () => {
     expectTypeOf(await numStorage.getItems([{ key: "foo", options: textOpts }])).toEqualTypeOf<
       { key: string; value: number | string | null }[]
     >();
+    const optionalBytesEntries: { key: string; options?: GetItemOptions<"bytes"> }[] = [
+      { key: "foo", options: { type: "bytes" } },
+    ];
+    expectTypeOf(await numStorage.getItems(optionalBytesEntries, textOpts)).toEqualTypeOf<
+      { key: string; value: Uint8Array | number | string | null }[]
+    >();
+    const typedStorage = createStorage<{ items: { count: number } }>();
+    expectTypeOf(await typedStorage.getItems(["count"], textOpts)).toEqualTypeOf<
+      { key: string; value: number | string | null }[]
+    >();
+    expectTypeOf(await typedStorage.getItems(["count"])).toEqualTypeOf<
+      { key: string; value: number | null }[]
+    >();
   });
 
   it("rejects invalid getItem inputs", async () => {

@@ -199,6 +199,8 @@ The driver supports the following authentication methods:
 - `connectionString`: Storage account connection string for Node.js.
 - `endpointSuffix`: Storage account endpoint suffix. Needs to be changed for Microsoft Azure operated by 21Vianet, Azure Government or Azurite. Defaults to `.blob.core.windows.net`.
 
+- `useHierarchicalKeys`: Store nested keys such as `reports:2026:jan.pdf` under slash-separated blob names such as `reports/2026/jan.pdf`. Defaults to `false`. Enable this when starting with a new container, or rename existing colon-separated blobs before switching. This option does not migrate existing blobs.
+
 ## Azure Table Storage
 
 Store data in Azure Table Storage.

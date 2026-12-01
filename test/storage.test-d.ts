@@ -1,6 +1,6 @@
 import { describe, it, expectTypeOf } from "vitest";
 import { createStorage, prefixStorage } from "../src/index.ts";
-import type { JSONValue, Storage, StorageValue } from "../src/index.ts";
+import type { GetItemOptions, JSONValue, Storage, StorageValue } from "../src/index.ts";
 
 describe("types", () => {
   it("default types for storage", async () => {
@@ -80,6 +80,14 @@ describe("types", () => {
       await storage.getItem("foo", { type: "stream" }),
     ).toEqualTypeOf<ReadableStream<Uint8Array> | null>();
     expectTypeOf(await storage.get("foo", { type: "bytes" })).toEqualTypeOf<Uint8Array | null>();
+
+    const opts: GetItemOptions<"text"> = {};
+    expectTypeOf(await storage.getItem("foo", opts)).toEqualTypeOf<StorageValue | null>();
+    expectTypeOf(await storage.get("foo", opts)).toEqualTypeOf<StorageValue | null>();
+
+    const typedStorage = createStorage<{ items: { count: number } }>();
+    expectTypeOf(await typedStorage.getItem("count", opts)).toEqualTypeOf<number | string | null>();
+    expectTypeOf(await typedStorage.get("count", opts)).toEqualTypeOf<number | string | null>();
   });
 
   it("typed getItems", async () => {
@@ -124,6 +132,46 @@ describe("types", () => {
     const keys: string[] = ["foo", "bar"];
     expectTypeOf(await storage.getItems(keys, { type: "blob" })).toEqualTypeOf<
       { key: string; value: Blob | null }[]
+    >();
+
+    // Forwarding GetItemOptions with optional type works on getItems too
+    const textOpts: GetItemOptions<"text"> = {};
+    expectTypeOf(await storage.getItems(["foo"], textOpts)).toEqualTypeOf<
+      { key: string; value: StorageValue }[]
+    >();
+    const numStorage = createStorage<number>();
+    expectTypeOf(await numStorage.getItems(["foo"], textOpts)).toEqualTypeOf<
+      { key: string; value: number | string | null }[]
+    >();
+    expectTypeOf(await numStorage.getItems([{ key: "foo", options: textOpts }])).toEqualTypeOf<
+      { key: string; value: number | string | null }[]
+    >();
+    const optionalBytesEntries: { key: string; options?: GetItemOptions<"bytes"> }[] = [
+      { key: "foo", options: { type: "bytes" } },
+    ];
+    expectTypeOf(await numStorage.getItems(optionalBytesEntries, textOpts)).toEqualTypeOf<
+      { key: string; value: Uint8Array | number | string | null }[]
+    >();
+    const mixedUnionEntries: {
+      key: string;
+      options: { type: "bytes" } | { ttl: number };
+    }[] = [{ key: "foo", options: { type: "bytes" } }];
+    expectTypeOf(await numStorage.getItems(mixedUnionEntries, textOpts)).toEqualTypeOf<
+      { key: string; value: Uint8Array | number | string | null }[]
+    >();
+    type ExplicitValue = { name: string };
+    const explicitRows: { key: string; value: ExplicitValue | null }[] =
+      await storage.getItems<ExplicitValue>(["foo"]);
+    expectTypeOf(explicitRows).toEqualTypeOf<{ key: string; value: ExplicitValue | null }[]>();
+    expectTypeOf(await storage.getItems<ExplicitValue>(["foo"])).toEqualTypeOf<
+      { key: string; value: ExplicitValue }[]
+    >();
+    const typedStorage = createStorage<{ items: { count: number } }>();
+    expectTypeOf(await typedStorage.getItems(["count"], textOpts)).toEqualTypeOf<
+      { key: string; value: number | string | null }[]
+    >();
+    expectTypeOf(await typedStorage.getItems(["count"])).toEqualTypeOf<
+      { key: string; value: number | null }[]
     >();
   });
 

@@ -56,11 +56,35 @@ export type GetItemsInput = string | { key: string; options?: GetItemOptions };
  * Falls back to `Default` (the `type` of the common options, or the storage's value type)
  * for entries that do not set one.
  */
-type GetItemsValue<Item, Default> = Item extends {
-  options: { type: infer K extends GetItemType };
-}
-  ? GetItemTypeMap[K] | null
-  : Default;
+type GetItemsItemKey<Item> = Item extends string
+  ? Item
+  : Item extends { key: infer K extends string }
+    ? K
+    : string;
+
+type GetItemsFallback<Item, Fallback, StorageT> = [StorageT] extends [StorageDefinition]
+  ? StorageItemType<StorageT, GetItemsItemKey<Item>> | Fallback
+  : Fallback;
+
+type GetItemsOptionValue<Opt, Item, Default, StorageT> = Opt extends undefined
+  ? GetItemsFallback<Item, Default, StorageT>
+  : Opt extends { type: infer K extends GetItemType }
+    ? GetItemTypeMap[K] | null
+    : Opt extends { type?: (infer K) | undefined }
+      ? Exclude<K, undefined> extends GetItemType
+        ? [Exclude<K, undefined>] extends [never]
+          ? GetItemsFallback<Item, Default, StorageT>
+          : GetItemTypeMap[Exclude<K, undefined>] | GetItemsFallback<Item, Default, StorageT> | null
+        : GetItemsFallback<Item, Default, StorageT>
+      : GetItemsFallback<Item, Default, StorageT>;
+
+type GetItemsValue<Item, Default, StorageT = never> = Item extends any
+  ? "options" extends keyof Item
+    ? [Item["options"]] extends [never]
+      ? GetItemsFallback<Item, Default, StorageT>
+      : GetItemsOptionValue<Item["options"], Item, Default, StorageT>
+    : GetItemsFallback<Item, Default, StorageT>
+  : never;
 
 export type GetKeysOptions = TransactionOptions & {
   maxDepth?: number;
@@ -171,6 +195,20 @@ export interface Storage<T extends StorageValue = StorageValue> {
     opts?: UntypedGetItemOptions,
   ): Promise<R | null>;
 
+  getItem<
+    U extends Extract<T, StorageDefinition>,
+    KKey extends string & keyof StorageItemMap<U>,
+    KType extends GetItemType = GetItemType,
+  >(
+    key: KKey,
+    opts?: GetItemOptions<KType>,
+  ): Promise<StorageItemType<T, KKey> | GetItemTypeMap[KType] | null>;
+
+  getItem<K extends GetItemType = GetItemType, R = StorageItemType<T, string>>(
+    key: string,
+    opts?: GetItemOptions<K>,
+  ): Promise<R | GetItemTypeMap[K] | null>;
+
   /** @experimental */
   getItems<K extends GetItemType, const Items extends readonly GetItemsInput[] = GetItemsInput[]>(
     items: Items,
@@ -178,10 +216,73 @@ export interface Storage<T extends StorageValue = StorageValue> {
   ): Promise<{ key: string; value: GetItemsValue<Items[number], GetItemTypeMap[K] | null> }[]>;
 
   /** @experimental */
+  getItems<
+    U extends T = T,
+    const Items extends readonly (string | { key: string; options?: UntypedGetItemOptions })[] = (
+      | string
+      | { key: string; options?: UntypedGetItemOptions }
+    )[],
+  >(
+    items: Items,
+    commonOptions?: UntypedGetItemOptions,
+  ): Promise<
+    {
+      key: string;
+      value: GetItemsFallback<Items[number], [U] extends [StorageDefinition] ? null : U, U>;
+    }[]
+  >;
+
+  /** @experimental */
   getItems<U extends T = T, const Items extends readonly GetItemsInput[] = GetItemsInput[]>(
     items: Items,
     commonOptions?: UntypedGetItemOptions,
-  ): Promise<{ key: string; value: GetItemsValue<Items[number], U> }[]>;
+  ): Promise<
+    {
+      key: string;
+      value: GetItemsValue<Items[number], [U] extends [StorageDefinition] ? null : U, U>;
+    }[]
+  >;
+
+  /** @experimental */
+  getItems<
+    K extends GetItemType = GetItemType,
+    U extends T = T,
+    const Items extends readonly (string | { key: string; options?: UntypedGetItemOptions })[] = (
+      | string
+      | { key: string; options?: UntypedGetItemOptions }
+    )[],
+  >(
+    items: Items,
+    commonOptions?: GetItemOptions<K>,
+  ): Promise<
+    {
+      key: string;
+      value: GetItemsFallback<
+        Items[number],
+        [U] extends [StorageDefinition] ? GetItemTypeMap[K] | null : U | GetItemTypeMap[K] | null,
+        U
+      >;
+    }[]
+  >;
+
+  /** @experimental */
+  getItems<
+    K extends GetItemType = GetItemType,
+    U extends T = T,
+    const Items extends readonly GetItemsInput[] = GetItemsInput[],
+  >(
+    items: Items,
+    commonOptions?: GetItemOptions<K>,
+  ): Promise<
+    {
+      key: string;
+      value: GetItemsValue<
+        Items[number],
+        [U] extends [StorageDefinition] ? GetItemTypeMap[K] | null : U | GetItemTypeMap[K] | null,
+        U
+      >;
+    }[]
+  >;
   /** @experimental See https://github.com/unjs/unstorage/issues/142 */
   getItemRaw: <T = any>(key: string, opts?: TransactionOptions) => Promise<MaybeDefined<T> | null>;
 

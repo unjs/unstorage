@@ -7,6 +7,7 @@ import {
 } from "./utils/index.ts";
 import { type AzureIdentityOptions, createDefaultAzureCredential } from "./utils/azure.ts";
 import type { BlobServiceClient, ContainerClient } from "@azure/storage-blob";
+import { hasDotSegment, normalizeKey } from "../utils.ts";
 
 export interface AzureStorageBlobOptions extends AzureIdentityOptions {
   /**
@@ -45,6 +46,11 @@ export interface AzureStorageBlobOptions extends AzureIdentityOptions {
    * @default ".blob.core.windows.net"
    */
   endpointSuffix?: string;
+  /**
+   * Use slash-separated blob names for nested storage keys.
+   * @default false
+   */
+  useHierarchicalKeys?: boolean;
 
   /**
    * Optionally provide the [`@azure/storage-blob`](https://www.npmjs.com/package/@azure/storage-blob)
@@ -110,16 +116,20 @@ const driver: DriverFactory<AzureStorageBlobOptions, Promise<ContainerClient>> =
       return client;
     })());
 
+  const toBlobName = (key: string) => (opts.useHierarchicalKeys ? key.replaceAll(":", "/") : key);
+  const getBlobClient = async (key: string) =>
+    (await getContainerClient()).getBlockBlobClient(toBlobName(key));
+
   return {
     name: DRIVER_NAME,
     options: opts,
     getInstance: getContainerClient,
     async hasItem(key) {
-      return await (await getContainerClient()).getBlockBlobClient(key).exists();
+      return await (await getBlobClient(key)).exists();
     },
     async getItem(key) {
       try {
-        const blob = await (await getContainerClient()).getBlockBlobClient(key).download();
+        const blob = await (await getBlobClient(key)).download();
         if (isBrowser) {
           return blob.blobBody ? await blobToString(await blob.blobBody) : null;
         }
@@ -132,7 +142,7 @@ const driver: DriverFactory<AzureStorageBlobOptions, Promise<ContainerClient>> =
     },
     async getItemRaw(key) {
       try {
-        const blob = await (await getContainerClient()).getBlockBlobClient(key).download();
+        const blob = await (await getBlobClient(key)).download();
         if (isBrowser) {
           return blob.blobBody ? await blobToString(await blob.blobBody) : null;
         }
@@ -142,41 +152,34 @@ const driver: DriverFactory<AzureStorageBlobOptions, Promise<ContainerClient>> =
       }
     },
     async setItem(key, value) {
-      await (
-        await getContainerClient()
-      )
-        .getBlockBlobClient(key)
-        .upload(value, Buffer.byteLength(value));
+      await (await getBlobClient(key)).upload(value, Buffer.byteLength(value));
     },
     async setItemRaw(key, value) {
-      await (
-        await getContainerClient()
-      )
-        .getBlockBlobClient(key)
-        .upload(value, Buffer.byteLength(value));
+      await (await getBlobClient(key)).upload(value, Buffer.byteLength(value));
     },
     async removeItem(key) {
-      await (
-        await getContainerClient()
-      )
-        .getBlockBlobClient(key)
-        .deleteIfExists({ deleteSnapshots: "include" });
+      await (await getBlobClient(key)).deleteIfExists({ deleteSnapshots: "include" });
     },
     async getKeys() {
       const iterator = (await getContainerClient()).listBlobsFlat().byPage({ maxPageSize: 1000 });
       const keys: string[] = [];
       for await (const page of iterator) {
-        const pageKeys = page.segment.blobItems.map((blob) => blob.name);
-        keys.push(...pageKeys);
+        for (const { name } of page.segment.blobItems) {
+          if (!opts.useHierarchicalKeys) {
+            keys.push(name);
+            continue;
+          }
+          const key = normalizeKey(name);
+          // Skip names that would resolve to a different blob when read back.
+          if (key && !hasDotSegment(key) && toBlobName(key) === name) {
+            keys.push(key);
+          }
+        }
       }
       return keys;
     },
     async getMeta(key) {
-      const blobProperties = await (
-        await getContainerClient()
-      )
-        .getBlockBlobClient(key)
-        .getProperties();
+      const blobProperties = await (await getBlobClient(key)).getProperties();
       return {
         mtime: blobProperties.lastModified,
         atime: blobProperties.lastAccessed,

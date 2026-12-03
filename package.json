@@ -40,7 +40,7 @@
     "@azure/identity": "^4.14.0",
     "@azure/keyvault-secrets": "^4.11.2",
     "@azure/storage-blob": "^12.34.0",
-    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/preferences": "^9.0.2",
     "@cloudflare/workers-types": "^5.20261016.1",
     "@deno/kv": "^0.14.0",
     "@electric-sql/pglite": "^0.5.10",

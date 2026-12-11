@@ -20,8 +20,14 @@ const driver: DriverFactory<CloudflareR2Options, CF.R2Bucket | Promise<CF.R2Buck
     const binding = await getR2Binding(opts.binding);
     // Trailing `:` so that base `app` does not also match `apple:*`
     const prefix = joinKeys(opts.base || "", base || "");
-    const kvList = await binding.list(prefix ? { prefix: `${prefix}:` } : undefined);
-    return kvList.objects.map((obj) => obj.key);
+    const keys: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const list = await binding.list({ prefix: prefix ? `${prefix}:` : undefined, cursor });
+      keys.push(...list.objects.map((obj) => obj.key));
+      cursor = list.truncated ? list.cursor : undefined;
+    } while (cursor);
+    return keys;
   };
 
   return {
@@ -78,7 +84,10 @@ const driver: DriverFactory<CloudflareR2Options, CF.R2Bucket | Promise<CF.R2Buck
     async clear(base) {
       const binding = await getR2Binding(opts.binding);
       const keys = await getKeys(base);
-      await binding.delete(keys);
+      // R2 accepts at most 1000 keys per bulk delete
+      for (let i = 0; i < keys.length; i += 1000) {
+        await binding.delete(keys.slice(i, i + 1000));
+      }
     },
   };
 };

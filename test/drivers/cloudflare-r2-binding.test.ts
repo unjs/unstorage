@@ -52,6 +52,28 @@ describe("drivers: cloudflare-r2-binding", async () => {
         const nonExistentMeta = await ctx.storage.getMeta("/s1/nonexistent");
         expect(nonExistentMeta).toEqual({});
       });
+      test("lists and clears more than 1000 keys", async () => {
+        const keys = Array.from({ length: 1001 }, (_, i) => `many:${i}`);
+        await ctx.storage.setItems(keys.map((key) => ({ key, value: "x" })));
+
+        expect(await ctx.storage.getKeys("many")).toHaveLength(keys.length);
+
+        // The local R2 simulator does not enforce the bulk delete limit of 1000 keys
+        const bucket = env.BUCKET as R2Bucket;
+        const del = vi.fn((batch: string[]) => bucket.delete(batch));
+        const driver = CloudflareR2Binding({
+          base: "base",
+          binding: {
+            get: (key: string) => bucket.get(key),
+            put: (key: string, value: string) => bucket.put(key, value),
+            list: (options?: R2ListOptions) => bucket.list(options),
+            delete: del,
+          } as any,
+        });
+        await driver.clear!("many:", {});
+        expect(del.mock.calls.map(([batch]) => batch.length)).toEqual([1000, 1]);
+        expect(await ctx.storage.getKeys("many")).toEqual([]);
+      });
       test("does not list or clear keys of sibling prefixes", async () => {
         const root = createStorage({ driver: CloudflareR2Binding({}) });
         await root.setItem("basement:a", "sibling");

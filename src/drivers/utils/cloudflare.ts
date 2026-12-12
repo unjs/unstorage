@@ -1,7 +1,51 @@
-import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import { createError } from "./index.ts";
 
-type Binding = KVNamespace | R2Bucket;
+/**
+ * Structural subset of Cloudflare's `KVNamespace` used by the KV driver.
+ *
+ * Typing `binding` against the module form of `@cloudflare/workers-types`
+ * rejects bindings typed through the global form when the DOM lib is also
+ * loaded, because the two copies of web globals (e.g. `ReadableStream`)
+ * diverge. A structural type accepts both forms.
+ */
+export interface KVNamespaceLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(options?: { prefix?: string; cursor?: string }): Promise<{
+    keys: { name: string }[];
+    list_complete: boolean;
+    cursor?: string;
+  }>;
+}
+
+export interface R2ObjectLike {
+  key: string;
+  size: number;
+  etag: string;
+  uploaded: Date;
+}
+
+export interface R2ObjectBodyLike extends R2ObjectLike {
+  body: unknown;
+  text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  blob(): Promise<unknown>;
+}
+
+/**
+ * Structural subset of Cloudflare's `R2Bucket` used by the R2 driver.
+ * See {@link KVNamespaceLike} for why this is not `R2Bucket` itself.
+ */
+export interface R2BucketLike {
+  head(key: string): Promise<R2ObjectLike | null>;
+  get(key: string, options?: Record<string, unknown>): Promise<R2ObjectBodyLike | null>;
+  put(key: string, value: unknown, options?: Record<string, unknown>): Promise<unknown>;
+  delete(keys: string | string[]): Promise<void>;
+  list(options?: { prefix?: string }): Promise<{ objects: { key: string }[] }>;
+}
+
+type Binding = KVNamespaceLike | R2BucketLike;
 
 let _env: Promise<Record<string, unknown> | undefined> | undefined;
 
@@ -42,11 +86,13 @@ function validateBinding<T extends Binding>(binding: T | undefined, bindingName:
 }
 
 export function getKVBinding(
-  binding: KVNamespace | string = "STORAGE",
-): KVNamespace | Promise<KVNamespace> {
+  binding: KVNamespaceLike | string = "STORAGE",
+): KVNamespaceLike | Promise<KVNamespaceLike> {
   return getBinding(binding);
 }
 
-export function getR2Binding(binding: R2Bucket | string = "BUCKET"): R2Bucket | Promise<R2Bucket> {
+export function getR2Binding(
+  binding: R2BucketLike | string = "BUCKET",
+): R2BucketLike | Promise<R2BucketLike> {
   return getBinding(binding);
 }

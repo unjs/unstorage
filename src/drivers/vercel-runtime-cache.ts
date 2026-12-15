@@ -35,7 +35,7 @@ export interface VercelCacheOptions {
 }
 
 export const DRIVER_DEPENDENCIES: DriverDependencies = {
-  lib: { name: "@vercel/functions", version: "^2.2.12 || ^3.0.0", optional: true },
+  lib: { name: "@vercel/functions", version: "^2.2.12 || ^3.0.0 || ^4.0.0", optional: true },
 };
 
 const DRIVER_NAME = "vercel-runtime-cache";

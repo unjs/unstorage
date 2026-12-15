@@ -248,9 +248,9 @@ export const builtinDriverDependencies: Partial<Record<BuiltinDriverName, Driver
     lib: { name: "@vercel/blob", version: ">=0.27.3" },
   },
   "vercel-runtime-cache": {
-    lib: { name: "@vercel/functions", version: "^2.2.12 || ^3.0.0", optional: true },
+    lib: { name: "@vercel/functions", version: "^2.2.12 || ^3.0.0 || ^4.0.0", optional: true },
   },
   "vercelRuntimeCache": {
-    lib: { name: "@vercel/functions", version: "^2.2.12 || ^3.0.0", optional: true },
+    lib: { name: "@vercel/functions", version: "^2.2.12 || ^3.0.0 || ^4.0.0", optional: true },
   },
 };

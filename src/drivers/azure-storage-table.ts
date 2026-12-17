@@ -61,6 +61,11 @@ export const DRIVER_DEPENDENCIES: DriverDependencies = {
 
 const DRIVER_NAME = "azure-storage-table";
 
+const prefixForBase = (base?: string) => {
+  const normalized = base?.replace(/^[\/:]+|[\/:]+$/g, "").replaceAll("/", ":");
+  return normalized ? `${normalized}:` : "";
+};
+
 const driver: DriverFactory<AzureStorageTableOptions, Promise<TableClient>> = (opts) => {
   const {
     accountName = null,
@@ -136,11 +141,14 @@ const driver: DriverFactory<AzureStorageTableOptions, Promise<TableClient>> = (o
     async removeItem(key) {
       await (await getClient()).deleteEntity(partitionKey, key);
     },
-    async getKeys() {
+    async getKeys(base) {
+      const prefix = prefixForBase(base);
       const iterator = (await getClient()).listEntities().byPage({ maxPageSize: pageSize });
       const keys: string[] = [];
       for await (const page of iterator) {
-        const pageKeys = page.map((entity) => entity.rowKey).filter(Boolean) as string[];
+        const pageKeys = page
+          .map((entity) => entity.rowKey)
+          .filter((key): key is string => !!key && key.startsWith(prefix));
         keys.push(...pageKeys);
       }
       return keys;
@@ -152,12 +160,13 @@ const driver: DriverFactory<AzureStorageTableOptions, Promise<TableClient>> = (o
         etag: entity.etag,
       };
     },
-    async clear() {
+    async clear(base) {
+      const prefix = prefixForBase(base);
       const iterator = (await getClient()).listEntities().byPage({ maxPageSize: pageSize });
       for await (const page of iterator) {
         await Promise.all(
           page.map(async (entity) => {
-            if (entity.partitionKey && entity.rowKey) {
+            if (entity.partitionKey && entity.rowKey && entity.rowKey.startsWith(prefix)) {
               await (await getClient()).deleteEntity(entity.partitionKey, entity.rowKey);
             }
           }),

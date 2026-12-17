@@ -45,6 +45,11 @@ export const DRIVER_DEPENDENCIES: DriverDependencies = {
 
 const DRIVER_NAME = "azure-cosmos";
 
+const prefixForBase = (base?: string) => {
+  const normalized = base?.replace(/^[\/:]+|[\/:]+$/g, "").replaceAll("/", ":");
+  return normalized ? `${normalized}:` : "";
+};
+
 export interface AzureCosmosItem {
   /**
    * The unstorage key as id of the item.
@@ -113,9 +118,15 @@ const driver: DriverFactory<AzureCosmosOptions, Promise<Container>> = (opts) => 
         .item(key)
         .delete<AzureCosmosItem>({ consistencyLevel: "Session" });
     },
-    async getKeys() {
+    async getKeys(base) {
+      const prefix = prefixForBase(base);
       const iterator = (await getCosmosClient()).items.query<AzureCosmosItem>(
-        `SELECT { id } from c`,
+        prefix
+          ? {
+              query: `SELECT { id } from c WHERE STARTSWITH(c.id, @prefix)`,
+              parameters: [{ name: "@prefix", value: prefix }],
+            }
+          : `SELECT { id } from c`,
       );
       return (await iterator.fetchAll()).resources.map((item) => item.id);
     },
@@ -125,9 +136,15 @@ const driver: DriverFactory<AzureCosmosOptions, Promise<Container>> = (opts) => 
         mtime: item.resource?.modified ? new Date(item.resource.modified) : undefined,
       };
     },
-    async clear() {
+    async clear(base) {
+      const prefix = prefixForBase(base);
       const iterator = (await getCosmosClient()).items.query<AzureCosmosItem>(
-        `SELECT { id } from c`,
+        prefix
+          ? {
+              query: `SELECT { id } from c WHERE STARTSWITH(c.id, @prefix)`,
+              parameters: [{ name: "@prefix", value: prefix }],
+            }
+          : `SELECT { id } from c`,
       );
       const items = (await iterator.fetchAll()).resources;
       for (const item of items) {

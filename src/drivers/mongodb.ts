@@ -43,6 +43,16 @@ export const DRIVER_DEPENDENCIES: DriverDependencies = {
 
 const DRIVER_NAME = "mongodb";
 
+const prefixForBase = (base?: string) => {
+  const normalized = base?.replace(/^[\/:]+|[\/:]+$/g, "").replaceAll("/", ":");
+  return normalized ? `${normalized}:` : "";
+};
+
+// MongoDB rejects a $regex pattern containing a literal NUL byte, so
+// encode it as the \x00 escape after escaping regex metacharacters.
+const regexForPrefix = (prefix: string) =>
+  `^${prefix.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("\0", "\\x00")}`;
+
 const driver: DriverFactory<MongoDbOptions, Promise<Collection>> = (opts) => {
   let collection: Promise<Collection> | undefined;
   let client: MongoClient | undefined;
@@ -110,11 +120,12 @@ const driver: DriverFactory<MongoDbOptions, Promise<Collection>> = (opts) => {
     async removeItem(key) {
       await (await getMongoCollection()).deleteOne({ key });
     },
-    async getKeys() {
+    async getKeys(base) {
+      const prefix = prefixForBase(base);
       return await (
         await getMongoCollection()
       )
-        .find()
+        .find(prefix ? { key: { $regex: regexForPrefix(prefix) } } : {})
         .project({ key: true })
         .map((d) => d.key)
         .toArray();
@@ -128,8 +139,13 @@ const driver: DriverFactory<MongoDbOptions, Promise<Collection>> = (opts) => {
           }
         : {};
     },
-    async clear() {
-      await (await getMongoCollection()).deleteMany({});
+    async clear(base) {
+      const prefix = prefixForBase(base);
+      await (
+        await getMongoCollection()
+      ).deleteMany(
+        prefix ? { key: { $regex: regexForPrefix(prefix) } } : {},
+      );
     },
     async dispose() {
       if (collection) {

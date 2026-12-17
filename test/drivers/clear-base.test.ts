@@ -26,6 +26,42 @@ describe("drivers: clear(base) scoping", () => {
     expect(filters).toEqual([{ key: { $regex: "^users:" } }, {}]);
   });
 
+  it("mongodb encodes a NUL byte in the base instead of passing it literally", async () => {
+    const filters: unknown[] = [];
+    const collection = {
+      deleteMany: async (filter: unknown) => {
+        filters.push(filter);
+      },
+      find: (filter: unknown) => {
+        filters.push(filter);
+        return {
+          project: () => ({
+            map: () => ({
+              toArray: async () => [],
+            }),
+          }),
+        };
+      },
+    };
+    class MongoClient {
+      db() {
+        return { collection: () => collection };
+      }
+    }
+    const driver = mongodb({
+      connectionString: "mongodb://localhost",
+      lib: { MongoClient } as any,
+    });
+    // MongoDB rejects a $regex containing a literal NUL byte, so the
+    // pattern must carry the \x00 escape instead.
+    await driver.getKeys!("users\0x", {});
+    await driver.clear!("users\0x", {});
+    expect(filters).toEqual([
+      { key: { $regex: "^users\\x00x:" } },
+      { key: { $regex: "^users\\x00x:" } },
+    ]);
+  });
+
   it("azure-cosmos queries only ids under the base", async () => {
     const queries: unknown[] = [];
     const deleted: string[] = [];

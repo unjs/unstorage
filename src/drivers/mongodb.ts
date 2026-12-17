@@ -48,6 +48,11 @@ const prefixForBase = (base?: string) => {
   return normalized ? `${normalized}:` : "";
 };
 
+// MongoDB rejects a $regex pattern containing a literal NUL byte, so
+// encode it as the \x00 escape after escaping regex metacharacters.
+const regexForPrefix = (prefix: string) =>
+  `^${prefix.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("\0", "\\x00")}`;
+
 const driver: DriverFactory<MongoDbOptions, Promise<Collection>> = (opts) => {
   let collection: Promise<Collection> | undefined;
   let client: MongoClient | undefined;
@@ -120,7 +125,7 @@ const driver: DriverFactory<MongoDbOptions, Promise<Collection>> = (opts) => {
       return await (
         await getMongoCollection()
       )
-        .find(prefix ? { key: { $regex: `^${prefix.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}` } } : {})
+        .find(prefix ? { key: { $regex: regexForPrefix(prefix) } } : {})
         .project({ key: true })
         .map((d) => d.key)
         .toArray();
@@ -139,7 +144,7 @@ const driver: DriverFactory<MongoDbOptions, Promise<Collection>> = (opts) => {
       await (
         await getMongoCollection()
       ).deleteMany(
-        prefix ? { key: { $regex: `^${prefix.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}` } } : {},
+        prefix ? { key: { $regex: regexForPrefix(prefix) } } : {},
       );
     },
     async dispose() {

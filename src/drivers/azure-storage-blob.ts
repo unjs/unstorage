@@ -60,6 +60,11 @@ export const DRIVER_DEPENDENCIES: DriverDependencies = {
 
 const DRIVER_NAME = "azure-storage-blob";
 
+const prefixForBase = (base?: string) => {
+  const normalized = base?.replace(/^[\/:]+|[\/:]+$/g, "").replaceAll("/", ":");
+  return normalized ? `${normalized}:` : "";
+};
+
 const driver: DriverFactory<AzureStorageBlobOptions, Promise<ContainerClient>> = (opts) => {
   let containerClient: Promise<ContainerClient> | undefined;
   const endpointSuffix = opts.endpointSuffix || ".blob.core.windows.net";
@@ -162,8 +167,11 @@ const driver: DriverFactory<AzureStorageBlobOptions, Promise<ContainerClient>> =
         .getBlockBlobClient(key)
         .deleteIfExists({ deleteSnapshots: "include" });
     },
-    async getKeys() {
-      const iterator = (await getContainerClient()).listBlobsFlat().byPage({ maxPageSize: 1000 });
+    async getKeys(base) {
+      const prefix = prefixForBase(base);
+      const iterator = (await getContainerClient())
+        .listBlobsFlat(prefix ? { prefix } : undefined)
+        .byPage({ maxPageSize: 1000 });
       const keys: string[] = [];
       for await (const page of iterator) {
         const pageKeys = page.segment.blobItems.map((blob) => blob.name);
@@ -184,8 +192,11 @@ const driver: DriverFactory<AzureStorageBlobOptions, Promise<ContainerClient>> =
         ...blobProperties.metadata,
       };
     },
-    async clear() {
-      const iterator = (await getContainerClient()).listBlobsFlat().byPage({ maxPageSize: 1000 });
+    async clear(base) {
+      const prefix = prefixForBase(base);
+      const iterator = (await getContainerClient())
+        .listBlobsFlat(prefix ? { prefix } : undefined)
+        .byPage({ maxPageSize: 1000 });
       for await (const page of iterator) {
         await Promise.all(
           page.segment.blobItems.map(

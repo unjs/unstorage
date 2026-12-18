@@ -37,7 +37,7 @@ const driver: DriverFactory<LRUDriverOptions, Promise<LRUCache<string, any, any>
         sizeCalculation:
           opts.maxSize || opts.maxEntrySize
             ? (value, key: string) => {
-                return key.length + byteLength(value);
+                return byteLength(key) + byteLength(value);
               }
             : undefined,
         ...opts,
@@ -87,7 +87,8 @@ function byteLength(value: any) {
     }
   }
   try {
-    return typeof value === "string" ? value.length : JSON.stringify(value).length;
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    return new TextEncoder().encode(text).byteLength;
   } catch {
     // ignore
   }

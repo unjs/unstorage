@@ -14,6 +14,16 @@ describe("drivers: lru-cache with size", () => {
       maxEntrySize: 50,
     }),
     additionalTests(ctx) {
+      it("counts the UTF-8 byte length of keys against maxEntrySize", async () => {
+        const ascii = "a".repeat(49);
+        const unicode = "é".repeat(25);
+        await ctx.storage.setItem(ascii, "x");
+        await ctx.storage.setItem(unicode, "x");
+
+        expect(await ctx.storage.getItem(ascii)).toBe("x");
+        expect(await ctx.storage.getItem(unicode)).toBe(null);
+      });
+
       it("should not store large items", async () => {
         await ctx.storage.setItem(
           "big",

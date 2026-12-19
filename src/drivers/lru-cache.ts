@@ -5,6 +5,7 @@ import {
   type DriverDependencies,
 } from "./utils/index.ts";
 import type { LRUCache } from "lru-cache";
+import type { TransactionOptions } from "../types.ts";
 
 type LRUCacheOptions = LRUCache.OptionsBase<string, any, any> &
   Partial<LRUCache.OptionsMaxLimit<string, any, any>> &
@@ -44,6 +45,12 @@ const driver: DriverFactory<LRUDriverOptions, Promise<LRUCache<string, any, any>
       });
     })());
 
+  const setItem = async (key: string, value: any, options?: TransactionOptions) => {
+    const cache = await getCache();
+    const ttl = options?.ttl;
+    cache.set(key, value, ttl == null ? undefined : { ttl: ttl * 1000 });
+  };
+
   return {
     name: DRIVER_NAME,
     options: opts,
@@ -57,12 +64,8 @@ const driver: DriverFactory<LRUDriverOptions, Promise<LRUCache<string, any, any>
     async getItemRaw(key) {
       return (await getCache()).get(key) ?? null;
     },
-    async setItem(key, value) {
-      (await getCache()).set(key, value);
-    },
-    async setItemRaw(key, value) {
-      (await getCache()).set(key, value);
-    },
+    setItem,
+    setItemRaw: setItem,
     async removeItem(key) {
       (await getCache()).delete(key);
     },

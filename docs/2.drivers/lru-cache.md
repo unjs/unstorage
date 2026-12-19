@@ -30,3 +30,9 @@ const storage = createStorage({
   driver: lruCacheDriver(),
 });
 ```
+
+Pass `ttl` in seconds to `setItem` or `setItemRaw` to override the default TTL for one item. A per-write `ttl` of `0` disables expiration for that item. The driver-level `ttl` option uses milliseconds, as specified by `lru-cache`.
+
+```js
+await storage.setItem("example", "value", { ttl: 60 });
+```

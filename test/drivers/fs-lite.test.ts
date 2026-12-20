@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { resolve } from "node:path";
+import { promises as fsPromises } from "node:fs";
 import { chmod, stat } from "node:fs/promises";
-import { readFile } from "../../src/drivers/utils/node-fs.ts";
+import { readFile, stat as nodeFsStat, unlink, readdir } from "../../src/drivers/utils/node-fs.ts";
 import { testDriver } from "./utils.ts";
 import driver from "../../src/drivers/fs-lite.ts";
 
@@ -76,6 +77,65 @@ describe("drivers: fs-lite", () => {
             })
           ).sort(),
         ).toMatchObject(["depth-test/depth0/file2.md", "depth-test/file1.md", "file0.md"]);
+      });
+
+      it("rethrows non-ENOENT/EISDIR errors from removeItem and unlink", async () => {
+        const filePath = resolve(dir, "unlink-error/key");
+        const eacces = Object.assign(new Error("permission denied"), { code: "EACCES" });
+        const enoent = Object.assign(new Error("not found"), { code: "ENOENT" });
+        const eisdir = Object.assign(new Error("is a directory"), { code: "EISDIR" });
+
+        const unlinkSpy = vi
+          .spyOn(fsPromises, "unlink")
+          .mockRejectedValueOnce(eacces)
+          .mockRejectedValueOnce(eacces)
+          .mockRejectedValueOnce(enoent)
+          .mockRejectedValueOnce(eisdir)
+          .mockRejectedValueOnce(enoent)
+          .mockRejectedValueOnce(eisdir);
+        try {
+          await expect(ctx.storage.removeItem("unlink-error:key")).rejects.toBe(eacces);
+          await expect(unlink(filePath)).rejects.toBe(eacces);
+          await expect(ctx.storage.removeItem("unlink-error:key")).resolves.toBeUndefined();
+          await expect(ctx.storage.removeItem("unlink-error:key")).resolves.toBeUndefined();
+          await expect(unlink(filePath)).resolves.toBeNull();
+          await expect(unlink(filePath)).resolves.toBeNull();
+        } finally {
+          unlinkSpy.mockRestore();
+        }
+      });
+
+      it("rethrows non-ENOENT/EISDIR errors from readFile, stat, and readdir", async () => {
+        const filePath = resolve(dir, "fs-error/key");
+        const eacces = Object.assign(new Error("permission denied"), { code: "EACCES" });
+        const enoent = Object.assign(new Error("not found"), { code: "ENOENT" });
+
+        const readFileSpy = vi
+          .spyOn(fsPromises, "readFile")
+          .mockRejectedValueOnce(eacces)
+          .mockRejectedValueOnce(enoent);
+        const statSpy = vi
+          .spyOn(fsPromises, "stat")
+          .mockRejectedValueOnce(eacces)
+          .mockRejectedValueOnce(enoent);
+        const readdirSpy = vi
+          .spyOn(fsPromises, "readdir")
+          .mockRejectedValueOnce(eacces)
+          .mockRejectedValueOnce(enoent);
+        try {
+          await expect(readFile(filePath, "utf8")).rejects.toBe(eacces);
+          await expect(readFile(filePath, "utf8")).resolves.toBeNull();
+
+          await expect(nodeFsStat(filePath)).rejects.toBe(eacces);
+          await expect(nodeFsStat(filePath)).resolves.toBeNull();
+
+          await expect(readdir(dir)).rejects.toBe(eacces);
+          await expect(readdir(dir)).resolves.toEqual([]);
+        } finally {
+          readFileSpy.mockRestore();
+          statSpy.mockRestore();
+          readdirSpy.mockRestore();
+        }
       });
     },
   });

@@ -1,9 +1,9 @@
 import type * as CF from "@cloudflare/workers-types";
 import { type DriverFactory, joinKeys } from "./utils/index.ts";
-import { getR2Binding } from "./utils/cloudflare.ts";
+import { getR2Binding, type R2BucketLike } from "./utils/cloudflare.ts";
 
 export interface CloudflareR2Options {
-  binding?: string | CF.R2Bucket;
+  binding?: string | R2BucketLike;
   base?: string;
 }
 
@@ -27,7 +27,7 @@ const driver: DriverFactory<CloudflareR2Options, CF.R2Bucket | Promise<CF.R2Buck
   return {
     name: DRIVER_NAME,
     options: opts,
-    getInstance: () => getR2Binding(opts.binding),
+    getInstance: () => getR2Binding(opts.binding) as CF.R2Bucket | Promise<CF.R2Bucket>,
     async hasItem(key) {
       key = r(key);
       const binding = await getR2Binding(opts.binding);
@@ -53,7 +53,7 @@ const driver: DriverFactory<CloudflareR2Options, CF.R2Bucket | Promise<CF.R2Buck
       key = r(key);
       const binding = await getR2Binding(opts.binding);
       const object = await binding.get(key, topts);
-      return object ? getObjBody(object as any, topts?.type) : null;
+      return object ? getObjBody(object, topts?.type) : null;
     },
     async setItem(key, value, topts) {
       key = r(key);
@@ -84,7 +84,7 @@ const driver: DriverFactory<CloudflareR2Options, CF.R2Bucket | Promise<CF.R2Buck
 };
 
 function getObjBody(
-  object: R2ObjectBody,
+  object: NonNullable<Awaited<ReturnType<R2BucketLike["get"]>>>,
   type: "object" | "stream" | "blob" | "arrayBuffer" | "bytes",
 ) {
   switch (type) {

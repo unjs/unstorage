@@ -1,8 +1,8 @@
 import type * as CF from "@cloudflare/workers-types";
 import { type DriverFactory, joinKeys } from "./utils/index.ts";
-import { getKVBinding } from "./utils/cloudflare.ts";
+import { getKVBinding, type KVNamespaceLike } from "./utils/cloudflare.ts";
 export interface KVOptions {
-  binding?: string | CF.KVNamespace;
+  binding?: string | KVNamespaceLike;
   /** Adds prefix to all stored keys */
   base?: string;
 
@@ -42,7 +42,7 @@ const driver: DriverFactory<KVOptions, CF.KVNamespace | Promise<CF.KVNamespace>>
   return {
     name: DRIVER_NAME,
     options: opts,
-    getInstance: () => getKVBinding(opts.binding),
+    getInstance: () => getKVBinding(opts.binding) as CF.KVNamespace | Promise<CF.KVNamespace>,
     async hasItem(key) {
       key = r(key);
       const binding = await getKVBinding(opts.binding);

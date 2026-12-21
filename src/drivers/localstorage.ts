@@ -81,7 +81,7 @@ const driver: DriverFactory<LocalStorageOptions, Storage> = (opts = {}) => {
         return _unwatch;
       }
       _storageListener = (ev: StorageEvent) => {
-        if (ev.key) {
+        if (ev.key && (!ev.storageArea || ev.storageArea === storage)) {
           callback(ev.newValue ? "update" : "remove", ev.key);
         }
       };

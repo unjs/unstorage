@@ -3,7 +3,8 @@ import { resolve, dirname, join, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 
 function ignoreNotfound(err: any) {
-  if (err?.code === "ENOENT" || err?.code === "EISDIR") {
+  // ENOTDIR means a parent path component is a file, so the key cannot exist either.
+  if (err?.code === "ENOENT" || err?.code === "EISDIR" || err?.code === "ENOTDIR") {
     return null;
   }
   throw err;

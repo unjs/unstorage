@@ -78,6 +78,13 @@ describe("drivers: fs-lite", () => {
         ).toMatchObject(["depth-test/depth0/file2.md", "depth-test/file1.md", "file0.md"]);
       });
 
+      it("ignores nested keys whose parent path is a file", async () => {
+        await ctx.storage.setItem("file-parent", "value");
+        await expect(ctx.storage.removeItem("file-parent:child")).resolves.toBeUndefined();
+        expect(await ctx.storage.getItem("file-parent:child")).toBeNull();
+        expect(await ctx.storage.getItem("file-parent")).toBe("value");
+      });
+
       it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         "rejects when filesystem operations fail with non-ENOENT errors",
         async () => {

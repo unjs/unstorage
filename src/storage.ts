@@ -194,8 +194,19 @@ export function createStorage<T extends StorageValue>(
       return;
     }
     context.watching = true;
-    for (const mountpoint in context.mounts) {
-      context.unwatch[mountpoint] = await watch(context.mounts[mountpoint]!, onChange, mountpoint);
+    try {
+      for (const mountpoint in context.mounts) {
+        context.unwatch[mountpoint] = await watch(
+          context.mounts[mountpoint]!,
+          onChange,
+          mountpoint,
+        );
+      }
+    } catch (error) {
+      // Roll back so a later watch() call retries instead of assuming the watchers are running.
+      await stopWatch().catch(() => {});
+      context.watching = false;
+      throw error;
     }
   };
 

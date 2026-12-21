@@ -32,6 +32,23 @@ describe("drivers: session-storage", () => {
 
         expect(watcher).toHaveBeenCalledWith("update", "s1:random_file");
       });
+      it("ignores storage events from local storage", async () => {
+        const watcher = vi.fn();
+        const unwatch = await ctx.storage.watch(watcher);
+        const { localStorage, sessionStorage, StorageEvent } = jsdom.window;
+
+        try {
+          for (const storageArea of [localStorage, sessionStorage]) {
+            jsdom.window.dispatchEvent(
+              new StorageEvent("storage", { key: "theme", newValue: "dark", storageArea }),
+            );
+          }
+          expect(watcher.mock.calls).toEqual([["update", "theme"]]);
+        } finally {
+          await unwatch();
+        }
+      });
+
       it("unwatch session storage", async () => {
         const watcher = vi.fn();
         const unwatch = await ctx.storage.watch(watcher);

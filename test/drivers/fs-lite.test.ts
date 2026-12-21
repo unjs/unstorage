@@ -77,6 +77,58 @@ describe("drivers: fs-lite", () => {
           ).sort(),
         ).toMatchObject(["depth-test/depth0/file2.md", "depth-test/file1.md", "file0.md"]);
       });
+
+      it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "rejects when filesystem operations fail with non-ENOENT errors",
+        async () => {
+          await ctx.storage.setItem("perm-err:file", "data");
+          const subDir = resolve(dir, "perm-err");
+          const filePath = resolve(subDir, "file");
+
+          // Prevent deleting entries or creating subdirectories inside subDir
+          await chmod(subDir, 0o500);
+          try {
+            await expect(ctx.storage.removeItem("perm-err:file")).rejects.toMatchObject({
+              code: "EACCES",
+            });
+            expect(await ctx.storage.hasItem("perm-err:file")).toBe(true);
+
+            await expect(ctx.storage.setItem("perm-err:nested:item", "data")).rejects.toMatchObject(
+              {
+                code: "EACCES",
+              },
+            );
+          } finally {
+            await chmod(subDir, 0o700);
+          }
+
+          // Prevent reading file contents
+          await chmod(filePath, 0o000);
+          try {
+            await expect(ctx.storage.getItem("perm-err:file")).rejects.toMatchObject({
+              code: "EACCES",
+            });
+          } finally {
+            await chmod(filePath, 0o600);
+          }
+
+          // Prevent listing or traversing subDir
+          await chmod(subDir, 0o000);
+          try {
+            await expect(ctx.storage.getKeys("perm-err")).rejects.toMatchObject({
+              code: "EACCES",
+            });
+            await expect(ctx.storage.getMeta("perm-err:file")).rejects.toMatchObject({
+              code: "EACCES",
+            });
+          } finally {
+            await chmod(subDir, 0o700);
+          }
+
+          // Deleting a missing key still resolves cleanly
+          await ctx.storage.removeItem("perm-err:does-not-exist");
+        },
+      );
     },
   });
 });

@@ -73,6 +73,23 @@ describe("drivers: fs", () => {
           ).sort(),
         ).toMatchObject(["depth-test/depth0/file1.md", "depth-test/file0.md"]);
       });
+
+      it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "rejects removeItem when deletion fails with EACCES",
+        async () => {
+          await ctx.storage.setItem("perm-err:file", "data");
+          const subDir = resolve(dir, "perm-err");
+          await chmod(subDir, 0o500);
+          try {
+            await expect(ctx.storage.removeItem("perm-err:file")).rejects.toMatchObject({
+              code: "EACCES",
+            });
+            expect(await ctx.storage.hasItem("perm-err:file")).toBe(true);
+          } finally {
+            await chmod(subDir, 0o700);
+          }
+        },
+      );
     },
   });
 

@@ -3,11 +3,17 @@ import { resolve, dirname, join, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 
 function ignoreNotfound(err: any) {
-  return err.code === "ENOENT" || err.code === "EISDIR" ? null : err;
+  if (err?.code === "ENOENT" || err?.code === "EISDIR") {
+    return null;
+  }
+  throw err;
 }
 
 function ignoreExists(err: any) {
-  return err.code === "EEXIST" ? null : err;
+  if (err?.code === "EEXIST") {
+    return null;
+  }
+  throw err;
 }
 
 // Temp files are written next to their destination (rename is only atomic within a single

@@ -189,20 +189,20 @@ export function createStorage<T extends StorageValue>(
     }
   };
 
-  let starting: Promise<void> | undefined;
+  // Watch startup and shutdown run one at a time, so a watch() call cannot join a
+  // startup that unwatch() is stopping, and stopWatch() does not race a pending mount.
+  let watchQueue: Promise<unknown> = Promise.resolve();
+  const queueWatchOp = <T>(op: () => Promise<T>): Promise<T> => {
+    const run = watchQueue.then(op, op);
+    watchQueue = run.catch(() => {});
+    return run;
+  };
 
   const startWatch = (): Promise<void> => {
-    if (starting) {
-      // Concurrent callers wait for the same startup and see the same result.
-      return starting;
-    }
     if (context.watching) {
       return Promise.resolve();
     }
-    starting = doStartWatch().finally(() => {
-      starting = undefined;
-    });
-    return starting;
+    return doStartWatch();
   };
 
   const doStartWatch = async () => {
@@ -230,6 +230,13 @@ export function createStorage<T extends StorageValue>(
   };
 
   const stopWatch = async () => {
+    if (!context.watching) {
+      return;
+    }
+    await queueWatchOp(closeWatchers);
+  };
+
+  const closeWatchers = async () => {
     if (!context.watching) {
       return;
     }
@@ -551,7 +558,7 @@ export function createStorage<T extends StorageValue>(
       await Promise.all(Object.values(context.mounts).map((driver) => dispose(driver)));
     },
     async watch(callback) {
-      await startWatch();
+      await queueWatchOp(startWatch);
       context.watchListeners.push(callback);
       return async () => {
         context.watchListeners = context.watchListeners.filter((listener) => listener !== callback);

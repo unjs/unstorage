@@ -150,6 +150,59 @@ describe("utils", () => {
     expect(await mntStorage.getKeys("foo")).toStrictEqual(["foo:x", "foo:y"]);
   });
 
+  it("starts a new watch after unwatch during startup", async () => {
+    const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    let emit: ((event: "update" | "remove", key: string) => void) | undefined;
+    let starts = 0;
+    const driver = {
+      name: "slow",
+      hasItem: async () => false,
+      getItem: async () => null,
+      getKeys: async () => [],
+      async watch(cb: (event: "update" | "remove", key: string) => void) {
+        starts++;
+        await delay(50);
+        emit = cb;
+        return async () => {};
+      },
+    };
+    const storage = createStorage({ driver });
+    const first = storage.watch(() => {});
+    await delay(10);
+    await storage.unwatch();
+    const events: string[] = [];
+    await Promise.all([first, storage.watch((event, key) => events.push(`${event} ${key}`))]);
+    emit?.("update", "x");
+    expect(events).toEqual(["update x"]);
+    expect(starts).toBe(2);
+    await storage.unwatch();
+  });
+
+  it("closes a watcher that finishes starting after unwatch", async () => {
+    const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    let open = 0;
+    const driver = {
+      name: "slow",
+      hasItem: async () => false,
+      getItem: async () => null,
+      getKeys: async () => [],
+      async watch() {
+        await delay(50);
+        open++;
+        return async () => {
+          open--;
+        };
+      },
+    };
+    const storage = createStorage({ driver });
+    const first = storage.watch(() => {});
+    await delay(10);
+    await storage.unwatch();
+    await first;
+    await delay(80);
+    expect(open).toBe(0);
+  });
+
   it("prefixStorage watch strips base from callback key", async () => {
     const storage = createStorage();
     const pStorage = prefixStorage(storage, "foo");

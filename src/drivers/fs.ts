@@ -149,6 +149,7 @@ const driver: DriverFactory<FSStorageOptions> = (userOptions = {}) => {
       if (_watcher) {
         return _unwatch;
       }
+      let watcher: FSWatcher | undefined;
       await ensuredir(base);
       const { watch } = await importLib(DRIVER_NAME, "chokidar", userOptions.lib);
       try {
@@ -166,7 +167,7 @@ const driver: DriverFactory<FSStorageOptions> = (userOptions = {}) => {
           }
           // Never surface in-progress atomic writes as key events.
           watchOptions.ignored.push(ignore, (path: string) => isTmpFile(path));
-          _watcher = watch(base, watchOptions)
+          _watcher = watcher = watch(base, watchOptions)
             .on("ready", () => {
               resolve();
             })
@@ -181,9 +182,14 @@ const driver: DriverFactory<FSStorageOptions> = (userOptions = {}) => {
             });
         });
       } catch (error) {
-        // Drop the failed watcher so a later watch() call starts a new one.
-        await _unwatch().catch(() => {});
-        _watcher = undefined;
+        // Drop the failed watcher so a later watch() call starts a new one. Only touch
+        // this call's watcher, a concurrent call may have replaced `_watcher`.
+        if (watcher) {
+          await watcher.close().catch(() => {});
+          if (_watcher === watcher) {
+            _watcher = undefined;
+          }
+        }
         throw error;
       }
       return _unwatch;

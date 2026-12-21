@@ -151,34 +151,41 @@ const driver: DriverFactory<FSStorageOptions> = (userOptions = {}) => {
       }
       await ensuredir(base);
       const { watch } = await importLib(DRIVER_NAME, "chokidar", userOptions.lib);
-      await new Promise<void>((resolve, reject) => {
-        const watchOptions: ChokidarOptions = {
-          ignoreInitial: true,
-          ...userOptions.watchOptions,
-        };
-        if (!watchOptions.ignored) {
-          watchOptions.ignored = [];
-        } else if (Array.isArray(watchOptions.ignored)) {
-          watchOptions.ignored = [...watchOptions.ignored];
-        } else {
-          watchOptions.ignored = [watchOptions.ignored];
-        }
-        // Never surface in-progress atomic writes as key events.
-        watchOptions.ignored.push(ignore, (path: string) => isTmpFile(path));
-        _watcher = watch(base, watchOptions)
-          .on("ready", () => {
-            resolve();
-          })
-          .on("error", reject)
-          .on("all", (eventName, path) => {
-            path = relative(base, path);
-            if (eventName === "change" || eventName === "add") {
-              callback("update", path);
-            } else if (eventName === "unlink") {
-              callback("remove", path);
-            }
-          });
-      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const watchOptions: ChokidarOptions = {
+            ignoreInitial: true,
+            ...userOptions.watchOptions,
+          };
+          if (!watchOptions.ignored) {
+            watchOptions.ignored = [];
+          } else if (Array.isArray(watchOptions.ignored)) {
+            watchOptions.ignored = [...watchOptions.ignored];
+          } else {
+            watchOptions.ignored = [watchOptions.ignored];
+          }
+          // Never surface in-progress atomic writes as key events.
+          watchOptions.ignored.push(ignore, (path: string) => isTmpFile(path));
+          _watcher = watch(base, watchOptions)
+            .on("ready", () => {
+              resolve();
+            })
+            .on("error", reject)
+            .on("all", (eventName, path) => {
+              path = relative(base, path);
+              if (eventName === "change" || eventName === "add") {
+                callback("update", path);
+              } else if (eventName === "unlink") {
+                callback("remove", path);
+              }
+            });
+        });
+      } catch (error) {
+        // Drop the failed watcher so a later watch() call starts a new one.
+        await _unwatch().catch(() => {});
+        _watcher = undefined;
+        throw error;
+      }
       return _unwatch;
     },
   };

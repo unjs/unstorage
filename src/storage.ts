@@ -189,10 +189,23 @@ export function createStorage<T extends StorageValue>(
     }
   };
 
-  const startWatch = async () => {
-    if (context.watching) {
-      return;
+  let starting: Promise<void> | undefined;
+
+  const startWatch = (): Promise<void> => {
+    if (starting) {
+      // Concurrent callers wait for the same startup and see the same result.
+      return starting;
     }
+    if (context.watching) {
+      return Promise.resolve();
+    }
+    starting = doStartWatch().finally(() => {
+      starting = undefined;
+    });
+    return starting;
+  };
+
+  const doStartWatch = async () => {
     context.watching = true;
     try {
       for (const mountpoint in context.mounts) {
@@ -204,7 +217,13 @@ export function createStorage<T extends StorageValue>(
       }
     } catch (error) {
       // Roll back so a later watch() call retries instead of assuming the watchers are running.
-      await stopWatch().catch(() => {});
+      // Close each started watcher on its own so one failing cleanup does not skip the others.
+      for (const mountpoint in context.unwatch) {
+        await Promise.resolve()
+          .then(() => context.unwatch[mountpoint]!())
+          .catch(() => {});
+      }
+      context.unwatch = {};
       context.watching = false;
       throw error;
     }

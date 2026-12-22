@@ -73,7 +73,7 @@
     "mitata": "^1.0.34",
     "mlly": "^1.8.2",
     "mongodb": "^7.7.0",
-    "mongodb-memory-server": "^11.3.0",
+    "mongodb-memory-server": "^12.1.0",
     "obuild": "^0.4.45",
     "ofetch": "^1.5.1",
     "oxfmt": ">=0.73.0",

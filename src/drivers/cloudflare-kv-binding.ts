@@ -17,16 +17,20 @@ export interface KVOptions {
 
 const DRIVER_NAME = "cloudflare-kv-binding";
 
-const driver: DriverFactory<KVOptions, CF.KVNamespace<string>> = (opts) => {
+const driver: DriverFactory<KVOptions, CF.KVNamespace | Promise<CF.KVNamespace>> = (opts) => {
   const r = (key: string = "") => (opts.base ? joinKeys(opts.base, key) : key);
 
   async function getKeys(base: string = "") {
-    base = r(base);
-    const binding = getKVBinding(opts.binding);
+    // Trailing `:` so that base `app` does not also match `apple:*`
+    const prefix = joinKeys(opts.base || "", base);
+    const binding = await getKVBinding(opts.binding);
     const keys: { name: string }[] = [];
     let cursor: string | undefined = undefined;
     do {
-      const kvList = await binding.list({ prefix: base || undefined, cursor });
+      const kvList = await binding.list({
+        prefix: prefix ? `${prefix}:` : undefined,
+        cursor,
+      });
 
       keys.push(...kvList.keys);
       cursor = (kvList.list_complete ? undefined : kvList.cursor) as string | undefined;
@@ -41,17 +45,17 @@ const driver: DriverFactory<KVOptions, CF.KVNamespace<string>> = (opts) => {
     getInstance: () => getKVBinding(opts.binding),
     async hasItem(key) {
       key = r(key);
-      const binding = getKVBinding(opts.binding);
+      const binding = await getKVBinding(opts.binding);
       return (await binding.get(key)) !== null;
     },
-    getItem(key) {
+    async getItem(key) {
       key = r(key);
-      const binding = getKVBinding(opts.binding);
+      const binding = await getKVBinding(opts.binding);
       return binding.get(key);
     },
-    setItem(key, value, topts) {
+    async setItem(key, value, topts) {
       key = r(key);
-      const binding = getKVBinding(opts.binding);
+      const binding = await getKVBinding(opts.binding);
       return binding.put(
         key,
         value,
@@ -63,9 +67,9 @@ const driver: DriverFactory<KVOptions, CF.KVNamespace<string>> = (opts) => {
           : undefined,
       );
     },
-    removeItem(key) {
+    async removeItem(key) {
       key = r(key);
-      const binding = getKVBinding(opts.binding);
+      const binding = await getKVBinding(opts.binding);
       return binding.delete(key);
     },
     getKeys(base) {
@@ -74,7 +78,7 @@ const driver: DriverFactory<KVOptions, CF.KVNamespace<string>> = (opts) => {
       );
     },
     async clear(base) {
-      const binding = getKVBinding(opts.binding);
+      const binding = await getKVBinding(opts.binding);
       const keys = await getKeys(base);
       await Promise.all(keys.map((key) => binding.delete(key)));
     },

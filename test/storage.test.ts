@@ -181,26 +181,40 @@ describe("utils", () => {
   it("closes a watcher that finishes starting after unwatch", async () => {
     const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     let open = 0;
+    let notify: ((event: "update" | "remove", key: string) => void) | undefined;
     const driver = {
       name: "slow",
       hasItem: async () => false,
       getItem: async () => null,
       getKeys: async () => [],
-      async watch() {
+      async watch(cb: (event: "update" | "remove", key: string) => void) {
         await delay(50);
         open++;
+        notify = cb;
         return async () => {
           open--;
+          if (notify === cb) {
+            notify = undefined;
+          }
         };
       },
     };
     const storage = createStorage({ driver });
-    const first = storage.watch(() => {});
-    await delay(10);
+    const staleCb = vi.fn();
+    const first = storage.watch(staleCb);
+    // Call unwatch immediately before startup has set context.watching
     await storage.unwatch();
     await first;
     await delay(80);
     expect(open).toBe(0);
+
+    // Ensure stale callback from the stopped session was not registered
+    const activeCb = vi.fn();
+    await storage.watch(activeCb);
+    notify?.("update", "k");
+    expect(staleCb).not.toHaveBeenCalled();
+    expect(activeCb).toHaveBeenCalledTimes(1);
+    await storage.unwatch();
   });
 
   it("prefixStorage watch strips base from callback key", async () => {

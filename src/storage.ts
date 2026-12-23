@@ -229,10 +229,9 @@ export function createStorage<T extends StorageValue>(
     }
   };
 
+  let watchSession = 0;
+
   const stopWatch = async () => {
-    if (!context.watching) {
-      return;
-    }
     await queueWatchOp(closeWatchers);
   };
 
@@ -558,7 +557,11 @@ export function createStorage<T extends StorageValue>(
       await Promise.all(Object.values(context.mounts).map((driver) => dispose(driver)));
     },
     async watch(callback) {
+      const session = watchSession;
       await queueWatchOp(startWatch);
+      if (session !== watchSession) {
+        return async () => {};
+      }
       context.watchListeners.push(callback);
       return async () => {
         context.watchListeners = context.watchListeners.filter((listener) => listener !== callback);
@@ -568,6 +571,7 @@ export function createStorage<T extends StorageValue>(
       };
     },
     async unwatch() {
+      watchSession++;
       context.watchListeners = [];
       await stopWatch();
     },

@@ -71,18 +71,15 @@ await storage.clear("", { tags: ["user:123"] });
 
 ## Vercel KV
 
-> Store data in a Vercel KV Store.
+> Store data in a Vercel KV Store (deprecated — use the [Upstash](/drivers/upstash) driver instead).
 
-::read-more{to="https://vercel.com/docs/storage/vercel-kv"}
-Learn more about Vercel KV.
+::warning
+`@vercel/kv` is deprecated and has moved to [Upstash on the Vercel Marketplace](https://vercel.com/changelog/upstash-joins-the-vercel-marketplace). In `unstorage` v1, this driver now uses `@upstash/redis` directly under the hood while keeping the `KV_REST_API_URL`/`KV_REST_API_TOKEN` environment variables and existing options. For new projects and upgrading to v2, switch to `unstorage/drivers/upstash`.
 ::
 
 ### Usage
 
 **Driver name:** `vercel-kv`
-
-> [!NOTE]
-> Please check [Vercel KV Limits](https://vercel.com/docs/storage/vercel-kv/limits).
 
 ```js
 import { createStorage } from "unstorage";
@@ -99,17 +96,9 @@ const storage = createStorage({
 });
 ```
 
-To use, you will need to install `@vercel/kv` dependency in your project:
+To use, you will need to install `@upstash/redis` in your project:
 
-```json
-{
-  "dependencies": {
-    "@vercel/kv": "latest"
-  }
-}
-```
-
-**Note:** For driver options type support, you might need to install `@upstash/redis` dev dependency as well.
+:pm-install{name="@upstash/redis"}
 
 **Options:**
 

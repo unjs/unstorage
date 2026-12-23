@@ -6,6 +6,7 @@ import {
   type LibImport,
   normalizeKey,
 } from "./utils/index.ts";
+import type { Store, StoreOptions } from "@tauri-apps/plugin-store";
 
 export interface TauriStorageDriverOptions {
   /**
@@ -15,7 +16,7 @@ export interface TauriStorageDriverOptions {
   /**
    * Optional [StoreOptions](https://tauri.app/plugin/store/) (e.g. `autoSave`).
    */
-  options?: import("@tauri-apps/plugin-store").StoreOptions;
+  options?: StoreOptions;
   /**
    * Optional prefix for all keys (namespace).
    */
@@ -33,18 +34,15 @@ export const DRIVER_DEPENDENCIES: DriverDependencies = {
 
 const DRIVER_NAME = "tauri";
 
-type TauriStore = import("@tauri-apps/plugin-store").Store;
+type TauriStore = Store;
 
 const driver: DriverFactory<TauriStorageDriverOptions, Promise<TauriStore>> = (opts) => {
   const base = normalizeKey(opts?.base || "");
   const resolveKey = (key: string) => joinKeys(base, key);
 
-  const storePromise = importLib(
-    DRIVER_NAME,
-    "@tauri-apps/plugin-store",
-    opts?.lib,
-    () => import("@tauri-apps/plugin-store"),
-  ).then((lib) => lib.load(opts.path, opts.options));
+  const storePromise = importLib(DRIVER_NAME, "@tauri-apps/plugin-store", opts?.lib).then((lib) =>
+    lib.load(opts.path, opts.options),
+  );
 
   return {
     name: DRIVER_NAME,
@@ -99,7 +97,7 @@ const driver: DriverFactory<TauriStorageDriverOptions, Promise<TauriStore>> = (o
       const unlisten = await store.onChange((key, value) => {
         if (!base || key === base || key.startsWith(base + ":")) {
           const eventKey = base ? key.slice(base.length + 1) : key;
-          callback(value === null ? "remove" : "update", eventKey);
+          callback(value === undefined ? "remove" : "update", eventKey);
         }
       });
       return () => unlisten();

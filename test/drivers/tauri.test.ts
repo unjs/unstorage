@@ -58,10 +58,12 @@ describe("drivers: tauri", () => {
     expect(mock.load).toHaveBeenCalledWith("store.json", undefined);
     mock.emit("app:foo", "value");
     mock.emit("other:foo", "value");
-    mock.emit("app:bar", null);
+    mock.emit("app:bar", undefined);
+    mock.emit("app:null", null);
     expect(events).toMatchObject([
       { event: "update", key: "foo" },
       { event: "remove", key: "bar" },
+      { event: "update", key: "null" },
     ]);
     await unwatch();
   });

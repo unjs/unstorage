@@ -1,9 +1,20 @@
-import { describe, afterAll, expect, it } from "vitest";
+import { describe, afterAll, expect, it, vi } from "vitest";
 import { serve } from "srvx";
 import driver from "../../src/drivers/http.ts";
 import { createStorage } from "../../src/index.ts";
 import { createStorageHandler } from "../../src/server.ts";
 import { testDriver } from "./utils.ts";
+
+it("merges driver and transaction headers case-insensitively", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("data"));
+  try {
+    const d = driver({ base: "https://example.com", headers: { Accept: "text/plain" } });
+    await d.getItemRaw!("key", { headers: { accept: "application/json" } });
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("accept")).toBe("application/json");
+  } finally {
+    fetch.mockRestore();
+  }
+});
 
 describe("drivers: http", async () => {
   const remoteStorage = createStorage();

@@ -73,6 +73,30 @@ describe("drivers: fs", () => {
           ).sort(),
         ).toMatchObject(["depth-test/depth0/file1.md", "depth-test/file0.md"]);
       });
+
+      it("ignores nested keys whose parent path is a file", async () => {
+        await ctx.storage.setItem("file-parent", "value");
+        await expect(ctx.storage.removeItem("file-parent:child")).resolves.toBeUndefined();
+        expect(await ctx.storage.getItem("file-parent:child")).toBeNull();
+        expect(await ctx.storage.getItem("file-parent")).toBe("value");
+      });
+
+      it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "rejects removeItem when deletion fails with EACCES",
+        async () => {
+          await ctx.storage.setItem("perm-err:file", "data");
+          const subDir = resolve(dir, "perm-err");
+          await chmod(subDir, 0o500);
+          try {
+            await expect(ctx.storage.removeItem("perm-err:file")).rejects.toMatchObject({
+              code: "EACCES",
+            });
+            expect(await ctx.storage.hasItem("perm-err:file")).toBe(true);
+          } finally {
+            await chmod(subDir, 0o700);
+          }
+        },
+      );
     },
   });
 
@@ -158,6 +182,33 @@ describe("drivers: fs (atomic)", () => {
           expect(keys.every((key) => !key.includes("unstorage-tmp"))).toBe(true);
         }
       });
+
+      it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "retries watch startup after a failed attempt",
+        async () => {
+          const parent = resolve(dir, "watch-retry-parent");
+          await fsPromises.rm(parent, { recursive: true, force: true });
+          await ensuredir(parent);
+          const storage = createStorage({ driver: driver({ base: resolve(parent, "base") }) });
+          await chmod(parent, 0o500);
+          try {
+            await expect(storage.watch(() => {})).rejects.toMatchObject({ code: "EACCES" });
+          } finally {
+            await chmod(parent, 0o700);
+          }
+          const events: string[] = [];
+          const unwatch = await storage.watch((event, key) => events.push(`${event} ${key}`));
+          try {
+            await storage.setItem("after-retry", "1");
+            await vi.waitFor(() => {
+              expect(events.some((event) => event.includes("after-retry"))).toBe(true);
+            });
+          } finally {
+            await unwatch();
+            await storage.dispose();
+          }
+        },
+      );
 
       it("watch never observes in-progress temp files", async () => {
         const events: string[] = [];

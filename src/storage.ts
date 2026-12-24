@@ -189,17 +189,53 @@ export function createStorage<T extends StorageValue>(
     }
   };
 
-  const startWatch = async () => {
+  // Watch startup and shutdown run one at a time, so a watch() call cannot join a
+  // startup that unwatch() is stopping, and stopWatch() does not race a pending mount.
+  let watchQueue: Promise<unknown> = Promise.resolve();
+  const queueWatchOp = <T>(op: () => Promise<T>): Promise<T> => {
+    const run = watchQueue.then(op, op);
+    watchQueue = run.catch(() => {});
+    return run;
+  };
+
+  const startWatch = (): Promise<void> => {
     if (context.watching) {
-      return;
+      return Promise.resolve();
     }
+    return doStartWatch();
+  };
+
+  const doStartWatch = async () => {
     context.watching = true;
-    for (const mountpoint in context.mounts) {
-      context.unwatch[mountpoint] = await watch(context.mounts[mountpoint]!, onChange, mountpoint);
+    try {
+      for (const mountpoint in context.mounts) {
+        context.unwatch[mountpoint] = await watch(
+          context.mounts[mountpoint]!,
+          onChange,
+          mountpoint,
+        );
+      }
+    } catch (error) {
+      // Roll back so a later watch() call retries instead of assuming the watchers are running.
+      // Close each started watcher on its own so one failing cleanup does not skip the others.
+      for (const mountpoint in context.unwatch) {
+        await Promise.resolve()
+          .then(() => context.unwatch[mountpoint]!())
+          .catch(() => {});
+      }
+      context.unwatch = {};
+      context.watching = false;
+      throw error;
     }
   };
 
+  let watchSession = 0;
+
   const stopWatch = async () => {
+    await queueWatchOp(closeWatchers);
+  };
+
+  const closeWatchers = async () => {
     if (!context.watching) {
       return;
     }
@@ -518,10 +554,21 @@ export function createStorage<T extends StorageValue>(
       );
     },
     async dispose() {
-      await Promise.all(Object.values(context.mounts).map((driver) => dispose(driver)));
+      // End the current watch session and run disposal after any queued watch
+      // startup, so a pending watch() cannot install watchers after cleanup.
+      watchSession++;
+      context.watchListeners = [];
+      await queueWatchOp(async () => {
+        await closeWatchers();
+        await Promise.all(Object.values(context.mounts).map((driver) => dispose(driver)));
+      });
     },
     async watch(callback) {
-      await startWatch();
+      const session = watchSession;
+      await queueWatchOp(startWatch);
+      if (session !== watchSession) {
+        return async () => {};
+      }
       context.watchListeners.push(callback);
       return async () => {
         context.watchListeners = context.watchListeners.filter((listener) => listener !== callback);
@@ -531,6 +578,7 @@ export function createStorage<T extends StorageValue>(
       };
     },
     async unwatch() {
+      watchSession++;
       context.watchListeners = [];
       await stopWatch();
     },

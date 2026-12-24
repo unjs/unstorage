@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { createStorage, snapshot, restoreSnapshot, prefixStorage } from "../src/index.ts";
 import memory from "../src/drivers/memory.ts";
 import fs from "../src/drivers/fs.ts";
+import localstorage from "../src/drivers/localstorage.ts";
 import { serializeRaw } from "../src/_utils.ts";
 
 const data = {
@@ -215,6 +216,40 @@ describe("utils", () => {
     expect(staleCb).not.toHaveBeenCalled();
     expect(activeCb).toHaveBeenCalledTimes(1);
     await storage.unwatch();
+  });
+
+  it("does not leave watchers active when disposed during watch startup", async () => {
+    const listeners = new Set<unknown>();
+    const win = {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {},
+        key: () => null,
+        length: 0,
+      },
+      addEventListener: (_type: string, listener: unknown) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: unknown) => {
+        listeners.delete(listener);
+      },
+    };
+    const storage = createStorage({
+      driver: localstorage({ window: win as any }),
+    });
+
+    const pending = storage.watch(() => {});
+    await storage.dispose();
+    await pending;
+    expect(listeners.size).toBe(0);
+
+    // Watching again after disposal still starts normally.
+    await storage.watch(() => {});
+    expect(listeners.size).toBe(1);
+    await storage.unwatch();
+    await storage.dispose();
+    expect(listeners.size).toBe(0);
   });
 
   it("prefixStorage watch strips base from callback key", async () => {

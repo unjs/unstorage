@@ -554,7 +554,14 @@ export function createStorage<T extends StorageValue>(
       );
     },
     async dispose() {
-      await Promise.all(Object.values(context.mounts).map((driver) => dispose(driver)));
+      // End the current watch session and run disposal after any queued watch
+      // startup, so a pending watch() cannot install watchers after cleanup.
+      watchSession++;
+      context.watchListeners = [];
+      await queueWatchOp(async () => {
+        await closeWatchers();
+        await Promise.all(Object.values(context.mounts).map((driver) => dispose(driver)));
+      });
     },
     async watch(callback) {
       const session = watchSession;

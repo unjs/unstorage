@@ -1,6 +1,4 @@
-import { createClient } from "@vercel/kv";
-import type { VercelKV } from "@vercel/kv";
-import type { RedisConfigNodejs } from "@upstash/redis";
+import { type RedisConfigNodejs, Redis } from "@upstash/redis";
 
 import {
   defineDriver,
@@ -10,6 +8,9 @@ import {
   escapeRedisGlob,
 } from "./utils";
 
+/**
+ * @deprecated `@vercel/kv` is deprecated. Use the `upstash` driver (`unstorage/drivers/upstash`) instead.
+ */
 export interface VercelKVOptions extends Partial<RedisConfigNodejs> {
   /**
    * Optional prefix to use for all keys. Can be used for namespacing.
@@ -36,7 +37,10 @@ export interface VercelKVOptions extends Partial<RedisConfigNodejs> {
 
 const DRIVER_NAME = "vercel-kv";
 
-export default defineDriver<VercelKVOptions, VercelKV>((opts) => {
+/**
+ * @deprecated `@vercel/kv` is deprecated. Use the `upstash` driver (`unstorage/drivers/upstash`) instead.
+ */
+export default defineDriver<VercelKVOptions, Redis>((opts = {}) => {
   const base = normalizeKey(opts?.base);
   const r = (...keys: string[]) => joinKeys(base, ...keys);
   const m = (base?: string) => {
@@ -45,17 +49,18 @@ export default defineDriver<VercelKVOptions, VercelKV>((opts) => {
     return prefix ? `${escapeRedisGlob(prefix)}:*` : "*";
   };
 
-  let _client: VercelKV;
+  let _client: Redis;
   const getClient = () => {
     if (!_client) {
       const envPrefix =
         typeof process !== "undefined" && opts.env !== false
           ? `${opts.env || "KV"}_`
           : "";
-      if (!opts.url) {
+      let url = opts.url;
+      if (!url) {
         const envName = envPrefix + "REST_API_URL";
         if (envPrefix && process.env[envName]) {
-          opts.url = process.env[envName];
+          url = process.env[envName];
         } else {
           throw createError(
             "vercel-kv",
@@ -63,10 +68,11 @@ export default defineDriver<VercelKVOptions, VercelKV>((opts) => {
           );
         }
       }
-      if (!opts.token) {
+      let token = opts.token;
+      if (!token) {
         const envName = envPrefix + "REST_API_TOKEN";
         if (envPrefix && process.env[envName]) {
-          opts.token = process.env[envName];
+          token = process.env[envName];
         } else {
           throw createError(
             "vercel-kv",
@@ -74,9 +80,7 @@ export default defineDriver<VercelKVOptions, VercelKV>((opts) => {
           );
         }
       }
-      _client = createClient(
-        opts as VercelKVOptions & { url: string; token: string }
-      );
+      _client = new Redis({ ...opts, url, token });
     }
     return _client;
   };

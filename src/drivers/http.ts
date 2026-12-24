@@ -27,11 +27,12 @@ const driver: DriverFactory<HTTPOptions> = (opts) => {
     topts: TransactionOptions | undefined,
     defaultHeaders?: Record<string, string>,
   ) => {
-    const headers = {
-      ...defaultHeaders,
-      ...opts.headers,
-      ...topts?.headers,
-    };
+    const headers: Record<string, string | undefined> = {};
+    for (const layer of [defaultHeaders, opts.headers, topts?.headers]) {
+      for (const [key, value] of Object.entries(layer || {})) {
+        headers[key.toLowerCase()] = value as string | undefined;
+      }
+    }
     if (topts?.ttl && !headers["x-ttl"]) {
       headers["x-ttl"] = topts.ttl + "";
     }

@@ -53,7 +53,7 @@
     "@types/node": "^26.6.5",
     "@upstash/redis": "^1.39.0",
     "@vercel/blob": "^2.8.2",
-    "@vercel/functions": "^3.10.1",
+    "@vercel/functions": "^4.0.7",
     "@vitest/coverage-v8": "^5.0.5",
     "aws4fetch": "^1.0.20",
     "azurite": "^3.37.0",

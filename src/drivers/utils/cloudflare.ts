@@ -1,7 +1,7 @@
-import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+import type * as CF from "@cloudflare/workers-types";
 import { createError } from "./index.ts";
 
-type Binding = KVNamespace | R2Bucket;
+type Binding = CF.KVNamespace | CF.R2Bucket;
 
 let _env: Promise<Record<string, unknown> | undefined> | undefined;
 
@@ -42,11 +42,17 @@ function validateBinding<T extends Binding>(binding: T | undefined, bindingName:
 }
 
 export function getKVBinding(
-  binding: KVNamespace | string = "STORAGE",
-): KVNamespace | Promise<KVNamespace> {
-  return getBinding(binding);
+  binding: CF.KVNamespace | KVNamespace | string = "STORAGE",
+): CF.KVNamespace | Promise<CF.KVNamespace> {
+  // The ambient global and the module type describe the same runtime
+  // binding; validateBinding checks its shape before it is used.
+  return getBinding(binding as CF.KVNamespace | string);
 }
 
-export function getR2Binding(binding: R2Bucket | string = "BUCKET"): R2Bucket | Promise<R2Bucket> {
-  return getBinding(binding);
+export function getR2Binding(
+  binding: CF.R2Bucket | R2Bucket | string = "BUCKET",
+): CF.R2Bucket | Promise<CF.R2Bucket> {
+  // The ambient global and the module type describe the same runtime
+  // binding; validateBinding checks its shape before it is used.
+  return getBinding(binding as CF.R2Bucket | string);
 }

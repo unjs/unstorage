@@ -120,7 +120,14 @@ const driver: DriverFactory<RedisOptions, Promise<Redis | Cluster>> = (opts) => 
     },
     async getItems(items) {
       const keys = items.map((item) => p(item.key));
-      const data = await (await getRedisClient()).mget(...keys);
+      if (keys.length === 0) {
+        return [];
+      }
+      const client = await getRedisClient();
+      // MGET requires all keys to be in one hash slot in cluster mode.
+      const data = opts.cluster
+        ? await Promise.all(keys.map((key) => client.get(key)))
+        : await client.mget(...keys);
 
       return keys.map((key, index) => {
         return {

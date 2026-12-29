@@ -1,6 +1,7 @@
 import { describe, vi, it, expect } from "vitest";
 import ioredisMock from "ioredis-mock";
 import redisDriver from "../../src/drivers/redis.ts";
+import { createStorage } from "../../src/index.ts";
 import { testDriver } from "./utils.ts";
 
 vi.mock("ioredis", () => ({
@@ -9,6 +10,30 @@ vi.mock("ioredis", () => ({
 }));
 
 describe("drivers: redis", () => {
+  it("gets items from different Redis Cluster hash slots", async () => {
+    const get = vi.fn(async (key: string) => (key === "test:{one}:a" ? "value" : null));
+    const mget = vi.fn(async () => {
+      throw new Error("CROSSSLOT");
+    });
+    class Cluster {
+      get = get;
+      mget = mget;
+    }
+    const storage = createStorage({
+      driver: redisDriver({
+        base: "test",
+        cluster: [{ host: "localhost", port: 6379 }],
+        lib: { Redis: { Cluster } } as unknown as typeof import("ioredis"),
+      }),
+    });
+    expect(await storage.getItems(["{one}:a", "{two}:b"])).toEqual([
+      { key: "{one}:a", value: "value" },
+      { key: "{two}:b", value: null },
+    ]);
+    expect(mget).not.toHaveBeenCalled();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   const binaryDriver = redisDriver({
     base: "test:",
     url: "ioredis://localhost:6379/0",

@@ -3,7 +3,7 @@ import { type DriverFactory, joinKeys } from "./utils/index.ts";
 import { getR2Binding } from "./utils/cloudflare.ts";
 
 export interface CloudflareR2Options {
-  binding?: string | CF.R2Bucket;
+  binding?: string | CF.R2Bucket | R2Bucket;
   base?: string;
 }
 

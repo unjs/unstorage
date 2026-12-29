@@ -61,7 +61,7 @@ const driver: DriverFactory<GithubOptions> = (_opts) => {
 
   let files: Record<string, GithubFile> = {};
   let lastCheck = 0;
-  let syncPromise: undefined | Promise<any>;
+  let syncPromise: undefined | Promise<void>;
 
   const syncFiles = async () => {
     if (!opts.repo) {
@@ -73,12 +73,17 @@ const driver: DriverFactory<GithubOptions> = (_opts) => {
     }
 
     if (!syncPromise) {
-      syncPromise = fetchFiles(opts);
+      syncPromise = fetchFiles(opts)
+        .then((result) => {
+          files = result;
+          lastCheck = Date.now();
+        })
+        .finally(() => {
+          syncPromise = undefined;
+        });
     }
 
-    files = await syncPromise;
-    lastCheck = Date.now();
-    syncPromise = undefined;
+    await syncPromise;
   };
 
   return {

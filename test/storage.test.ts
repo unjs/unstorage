@@ -765,4 +765,23 @@ describe("invalid keys", () => {
       expect(() => prefixStorage(createStorage(), base)).toThrow("Invalid base");
     },
   );
+
+  it.each(["users:alice?x", "users:alice?", "users:alice?:x"])(
+    "snapshot, restoreSnapshot and unmount reject base %j",
+    async (base) => {
+      const storage = createStorage();
+      const dispose = vi.fn();
+      storage.mount("users:alice", { ...memory(), dispose });
+      await storage.setItem("users:alice:token", "secret");
+
+      await expect(snapshot(storage, base)).rejects.toThrow("Invalid base");
+      await expect(restoreSnapshot(storage, { token: "other" }, base)).rejects.toThrow(
+        "Invalid base",
+      );
+      await expect(storage.unmount(base)).rejects.toThrow("Invalid base");
+
+      expect(dispose).not.toHaveBeenCalled();
+      expect(await storage.getItem("users:alice:token")).toBe("secret");
+    },
+  );
 });

@@ -555,6 +555,10 @@ export function createStorage<T extends StorageValue>(
       return storage;
     },
     async unmount(base: string, _dispose = true) {
+      // Keys are truncated at `?`, so `users:alice?x` would unmount `users:alice:`
+      if (base?.includes("?")) {
+        throw new Error(`[unstorage] Invalid base: ${JSON.stringify(base)}`);
+      }
       base = normalizeBaseKey(base);
       if (!base /* root */ || !context.mounts[base]) {
         return;
@@ -600,6 +604,10 @@ export function createStorage<T extends StorageValue>(
 export type Snapshot<T = string> = Record<string, T>;
 
 export async function snapshot(storage: Storage, base: string): Promise<Snapshot<string>> {
+  // Keys are truncated at `?`, so `users:alice?x` would snapshot `users:alice:`
+  if (base?.includes("?")) {
+    throw new Error(`[unstorage] Invalid base: ${JSON.stringify(base)}`);
+  }
   base = normalizeBaseKey(base);
   const keys = await storage.getKeys(base);
   const snapshot: any = {};
@@ -616,6 +624,10 @@ export async function restoreSnapshot(
   snapshot: Snapshot<StorageValue>,
   base = "",
 ): Promise<void> {
+  // Keys are truncated at `?`, so `users:alice?x` would restore into `users:alice:`
+  if (base?.includes("?")) {
+    throw new Error(`[unstorage] Invalid base: ${JSON.stringify(base)}`);
+  }
   base = normalizeBaseKey(base);
   await Promise.all(Object.entries(snapshot).map((e) => driver.setItem(base + e[0], e[1])));
 }

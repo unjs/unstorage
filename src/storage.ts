@@ -546,11 +546,15 @@ export function createStorage<T extends StorageValue>(
       }
       context.mounts[base] = driver;
       if (context.watching) {
-        Promise.resolve(watch(driver, onChange, base))
-          .then((unwatcher) => {
-            context.unwatch[base] = unwatcher;
-          })
-          .catch(console.error);
+        // Store the unwatch handle before the driver watcher is ready, so an
+        // unmount or unwatch that happens while it is still starting can close it.
+        const pending = Promise.resolve(watch(driver, onChange, base)).catch((error) => {
+          console.error(error);
+        });
+        context.unwatch[base] = async () => {
+          const unwatcher = await pending;
+          await unwatcher?.();
+        };
       }
       return storage;
     },
@@ -560,7 +564,7 @@ export function createStorage<T extends StorageValue>(
         return;
       }
       if (context.watching && base in context.unwatch) {
-        context.unwatch[base]?.();
+        await context.unwatch[base]?.();
         delete context.unwatch[base];
       }
       if (_dispose) {
